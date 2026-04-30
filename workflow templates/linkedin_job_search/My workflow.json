@@ -1,0 +1,330 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        16
+      ],
+      "id": "21bba9a2-f5f0-405a-9624-ed095a634de9",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import re\n\n\ndef normalize(text):\n    return text.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\")\n\n\ndef extract_section(text, start_patterns, end_patterns):\n    text = normalize(text)\n\n    start_regex = r\"(?:^|\\n)\\s*(?:{})\\s*:?\\s*\\n?\".format(\"|\".join(start_patterns))\n\n    end_regex = r\"(?:{})\".format(\"|\".join(map(re.escape, end_patterns)))\n\n    pattern = start_regex + r\"(.*?)(?=\" + end_regex + r\"|$)\"\n\n    match = re.search(pattern, text, re.IGNORECASE | re.S)\n\n    return match.group(1).strip() if match else \"\"\n\n\noutput = []\n\nfor item in _items:\n    data = item[\"json\"]\n    text = data.get(\"descriptionText\", \"\")\n\n    responsibilities_text = extract_section(\n        text, [\"Responsibilities\", \"Role Responsibilities\"], [\"Qualifications\"]\n    )\n\n    requirements_text = extract_section(\n        text,\n        [\"Qualifications\", \"Requirements\"],\n        [\"Compensation\", \"Nice to Have\", \"Benefits\"],\n    )\n\n    nice2have_text = extract_section(\n        text, [\"Nice to Have\"], [\"Why Join Us\", \"Benefits\", \"PS:\"]\n    )\n\n    benefits_text = extract_section(text, [\"Why Join Us\", \"Benefits\"], [\"PS:\", \"$\"])\n    output.append(\n        {\n            \"json\": {\n                \"id\": data.get(\"id\", \"\"),\n                \"title\": data.get(\"standardizedTitle\", \"\"),\n                \"responsibilities\": responsibilities_text,\n                \"requirements\": requirements_text,\n                \"nice_to_have\": nice2have_text,\n                \"benefits\": benefits_text,\n                \"companyName\": data.get(\"companyName\", \"\"),\n                \"location\": data.get(\"location\", \"\"),\n                \"country\": data.get(\"country\", \"\"),\n                \"postedAt\": data.get(\"postedAt\", \"\"),\n                \"applicantsCount\": data.get(\"applicantsCount\", \"\"),\n                \"salary\": data.get(\"salary\", \"\"),\n                \"seniorityLevel\": data.get(\"seniorityLevel\", \"\"),\n                \"employmentType\": data.get(\"employmentType\", \"\"),\n                \"workplaceTypes\": (\n                    \", \".join(data.get(\"workplaceTypes\", []))\n                    if isinstance(data.get(\"workplaceTypes\"), list)\n                    else data.get(\"workplaceTypes\", \"\")\n                ),\n                \"link\": data.get(\"link\", \"\"),\n            }\n        }\n    )\n\nreturn output\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        16
+      ],
+      "id": "42c30c1e-7145-446f-9ad0-e4109790ac8d",
+      "name": "Parsing JD"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "import re\nimport pandas as pd\n\noutput = []\n\n\ndef extract_location(text):\n    pattern = r\"(Your location should be in\\s*:?\\s*.*?)(?=Preferred|$)\"\n    match = re.search(pattern, text, re.I | re.S)\n\n    if not match:\n        return text, \"\"\n\n    location_text = match.group(1).strip()\n    cleaned_text = text.replace(location_text, \"\").strip()\n\n    return cleaned_text, location_text\n\n\nfor item in _items:\n    data = item[\"json\"]\n\n    # filter location from requirement text\n    req = data.get(\"requirements\", \"\")\n    cleaned_req, location_block = extract_location(req)\n\n    # reformat date\n    posted_at_raw = data.get(\"postedAt\", \"\")\n    posted_at_formatted = \"\"\n\n    if posted_at_raw:\n        posted_at_formatted = pd.to_datetime(posted_at_raw).strftime(\n            \"%Y-%m-%d %H:%M:%S\"\n        )\n\n    output.append(\n        {\n            \"json\": {\n                \"id\": data.get(\"id\", \"\"),\n                \"title\": data.get(\"title\", \"\"),\n                \"responsibilities\": data.get(\"responsibilities\", \"\"),\n                \"requirements\": cleaned_req,\n                \"nice_to_have\": data.get(\"nice_to_have\", \"\"),\n                \"location_requirement\": location_block,\n                \"benefits\": data.get(\"benefits\", \"\"),\n                \"companyName\": data.get(\"companyName\", \"\"),\n                \"location\": data.get(\"location\", \"\"),\n                \"country\": data.get(\"country\", \"\"),\n                \"postedAt\": posted_at_formatted,\n                \"applicantsCount\": data.get(\"applicantsCount\", \"\"),\n                \"salary\": data.get(\"salary\", \"\"),\n                \"seniorityLevel\": data.get(\"seniorityLevel\", \"\"),\n                \"employmentType\": data.get(\"employmentType\", \"\"),\n                \"workplaceTypes\": data.get(\"workplaceTypes\", \"\"),\n                \"link\": data.get(\"link\", \"\"),\n            }\n        }\n    )\n\nreturn output\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        16
+      ],
+      "id": "4cd07daa-3de1-4043-931a-2abc281b3d43",
+      "name": "Basic Cleasing 1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e7bc0be3-4ff2-48ec-bde0-26462ad754a6",
+              "name": "DE VN Jobs URL",
+              "value": "https://www.linkedin.com/jobs/search/?currentJobId=4406960069&f_E=2%2C3%2C4&f_TPR=r86400&geoId=104195383&keywords=data%20engineer&origin=JOB_SEARCH_PAGE_JOB_FILTER&refresh=true&sortBy=R&spellCorrectionEnabled=true&start=25",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -64,
+        16
+      ],
+      "id": "737588c9-87ce-4351-910c-10bad46e9d5d",
+      "name": "Linkedin remote JD"
+    },
+    {
+      "parameters": {
+        "operation": "Run actor and get dataset",
+        "actorId": {
+          "__rl": true,
+          "value": "hKByXkMQaC5Qt9UMN",
+          "mode": "list",
+          "cachedResultName": "Linkedin Jobs Scraper (curious_coder/linkedin-jobs-scraper)",
+          "cachedResultUrl": "https://console.apify.com/actors/hKByXkMQaC5Qt9UMN/input"
+        },
+        "customBody": "={\n    \"count\": 100,\n    \"scrapeCompany\": true,\n    \"splitByLocation\": false,\n    \"urls\": [\n        \"{{ $json['DE VN Jobs URL'] }}\"\n    ]\n} "
+      },
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [
+        128,
+        16
+      ],
+      "id": "c578f00f-ac60-4695-805f-91f2b8237320",
+      "name": "Linkedin Scraper",
+      "credentials": {
+        "apifyApi": {
+          "id": "P0gVa8vu685uRegv",
+          "name": "Apify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fd9363d1-2b00-494b-9a6b-00cba1047877",
+              "leftValue": "={{ $json.applicantsCount }}",
+              "rightValue": 100,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "id": "ba3edffb-c26b-4f25-b4ae-8fcd7bdbc34e",
+              "leftValue": "={{ $json.standardizedTitle }}",
+              "rightValue": "(Data Engineer|SQL|ETL|ELT|Big Data|database|Data Analyst)",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        16
+      ],
+      "id": "78dc3387-f4e0-4927-bf5f-ef8a435ad10d",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fe892bcd-2cef-4d9b-a1fe-c9bb4d7e6198",
+              "leftValue": "={{ $json.location }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "ae79dc69-7989-4b19-8887-2a337a143266",
+              "leftValue": "={{ $json.location }}",
+              "rightValue": "(Vietnam|Viet Nam)",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        960,
+        16
+      ],
+      "id": "5da1a2ad-7261-4253-91de-e07c35da18dd",
+      "name": "Filter Location"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://script.google.com/macros/s/AKfycbxCWbRzW19mrmY0166xUnDYmMl7Q7fE39RdU7m6ENTjnEQ1FfthWWapysvgUWjiwFk/exec",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "jobs",
+              "value": "={{$json.jobs}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1456,
+        16
+      ],
+      "id": "2035ca7d-567e-4b69-9fe3-0edbeb2c85a5",
+      "name": "Export to GoogleSheet"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "return [\n    {\n        \"json\": {\n            \"jobs\": [item[\"json\"] for item in _items]\n        }\n    }\n]"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        16
+      ],
+      "id": "28589b12-f98b-463b-8cc1-229ffa7be7e7",
+      "name": "Refortmat output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Linkedin remote JD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsing JD": {
+      "main": [
+        [
+          {
+            "node": "Basic Cleasing 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic Cleasing 1": {
+      "main": [
+        [
+          {
+            "node": "Filter Location",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linkedin remote JD": {
+      "main": [
+        [
+          {
+            "node": "Linkedin Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linkedin Scraper": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Parsing JD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Location": {
+      "main": [
+        [
+          {
+            "node": "Refortmat output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refortmat output": {
+      "main": [
+        [
+          {
+            "node": "Export to GoogleSheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "2797f02f-8c66-4aac-8e30-ea4238a401a9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ab2228d39ae1646bac4be92a36ca64ec6919c64622656e5537d81d7bc7dd61da"
+  },
+  "id": "1HU9YqDFACWPxpTYjpUAA",
+  "tags": []
+}
