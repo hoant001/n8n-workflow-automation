@@ -1,4 +1,4 @@
-# selfHost-n8n-python
+# localhost-n8n-python
 A full implementation of n8n with python and external libraries. 
 
 # n8n Automation Setup
